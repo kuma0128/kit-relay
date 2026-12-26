@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f3ecdd">
+  <meta name="description" content="A lending desk for student events. It hands out whole kits of shared gear, or shows exactly why it cannot.">
+  <title>Kit Relay</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <filter id="worn" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3.4 2.75" result="gaps"/>
+      <feComposite in="SourceGraphic" in2="gaps" operator="in"/>
+    </filter>
+  </svg>
+
+  <a class="skip" href="#counter">Skip to the counter</a>
+
+  <header class="bar">
+    <h1 class="mark"><span class="sr">Kit Relay</span><span id="wordmark"></span></h1>
+    <p class="bar-title" id="board-title"></p>
+    <div class="bar-tools" role="group" aria-label="Board tools">
+      <button type="button" class="tool" id="undo" data-act="undo" aria-disabled="true">Undo</button>
+      <button type="button" class="tool" id="redo" data-act="redo" aria-disabled="true">Redo</button>
+      <button type="button" class="tool" data-act="setup">Gear and times</button>
+      <details class="menu">
+        <summary class="tool">Print</summary>
+        <div class="menu-sheet">
+          <button type="button" data-act="print-sheet">Lending sheet</button>
+          <button type="button" data-act="print-slips">All pickup slips</button>
+        </div>
+      </details>
+      <details class="menu">
+        <summary class="tool">Board</summary>
+        <div class="menu-sheet">
+          <button type="button" data-act="new-board">Start our own board</button>
+          <button type="button" data-act="save-file">Save to a file</button>
+          <button type="button" data-act="open-file">Open a file</button>
+          <button type="button" data-act="load-example">Show the example</button>
+          <button type="button" data-act="erase">Erase from this browser</button>
+        </div>
+      </details>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <div class="score" id="score" aria-hidden="true"></div>
+      <div class="hero-words">
+        <h2 id="headline"><span class="sr" id="score-spoken"></span><span id="headline-line"></span></h2>
+        <p class="hero-notes" id="headline-notes"></p>
+        <button class="queue-link" type="button" id="queue-check" data-act="queue" aria-haspopup="dialog" hidden>Does arrival order matter?</button>
+      </div>
+      <fieldset class="keys">
+        <legend>Hand out by</legend>
+        <label class="key">
+          <input type="radio" name="mode" value="first" autocomplete="off" checked>
+          <span class="key-cap"><span class="key-name">First come</span><span class="key-score" id="score-first"></span></span>
+        </label>
+        <label class="key key-relay">
+          <input type="radio" name="mode" value="relay" autocomplete="off">
+          <span class="key-cap"><span class="key-name">Relay the kits</span><span class="key-score" id="score-relay"></span></span>
+        </label>
+      </fieldset>
+    </section>
+
+    <div id="replan"></div>
+
+    <div class="counter" id="counter" tabindex="-1">
+      <p class="boot">Opening the desk. If this stays, the page was opened as a file: run <code>node serve.js</code> in this folder and use the address it prints.</p>
+    </div>
+
+    <details class="rules">
+      <summary>How the relay decides</summary>
+      <ol>
+        <li>Most events with a whole kit. A kit is never split.</li>
+        <li>Then fewest events off their first-choice time.</li>
+        <li>Then fewest steps down everyone’s list of times.</li>
+        <li>Then go down the line. The first ticket whose time differs gets the better one.</li>
+      </ol>
+      <p>It covers every combination, for up to 12 events and 6 times. It does not judge which event matters more. To hold an event in place, open its ticket and leave only that time.</p>
+      <p>The board stays in this browser. Nothing is sent anywhere. On a shared computer, finish with Board, then Erase from this browser.</p>
+    </details>
+  </main>
+
+  <p class="sr" id="status" role="status"></p>
+  <div class="toast" id="toast" hidden><p id="toast-text"></p><button type="button" id="toast-undo" data-act="undo">Undo</button></div>
+
+  <dialog class="sheet" id="sheet" aria-labelledby="sheet-title"><form id="sheet-form" novalidate></form></dialog>
+
+  <dialog class="sheet small-sheet" id="queue" aria-labelledby="queue-title">
+    <div class="sheet-head"><h2 id="queue-title" tabindex="-1">Test the line</h2><button type="button" class="plain-button" data-act="queue-close" aria-label="Close arrival test">×</button></div>
+    <div id="queue-result"></div>
+    <div class="sheet-foot"><button type="button" class="main-button" data-act="queue-close">Back to the desk</button></div>
+  </dialog>
+
+  <dialog class="sheet small-sheet" id="not-back" aria-labelledby="not-back-title">
+    <h2 id="not-back-title" tabindex="-1">It’s not back</h2>
+    <div id="not-back-body"></div>
+    <div class="sheet-foot"><button type="button" class="main-button" data-act="not-back-close">Back to the desk</button></div>
+  </dialog>
+
+  <dialog class="sheet small-sheet" id="replace" aria-labelledby="replace-title">
+    <h2 id="replace-title">Replace this board?</h2>
+    <p id="replace-text"></p>
+    <div class="sheet-foot">
+      <button type="button" class="main-button" data-act="replace-save">Save a copy, then replace</button>
+      <button type="button" class="plain-button" data-act="replace-yes">Replace</button>
+      <button type="button" class="plain-button" data-act="replace-no">Keep this board</button>
+    </div>
+  </dialog>
+
+  <dialog class="sheet small-sheet" id="erase" aria-labelledby="erase-title">
+    <h2 id="erase-title">Erase from this browser?</h2>
+    <p>The saved board and its undo history go, here and in any other open Kit Relay tab. This cannot be undone. Files you saved stay where they are.</p>
+    <div class="sheet-foot">
+      <button type="button" class="main-button" data-act="erase-no">Keep the board</button>
+      <button type="button" class="plain-button" data-act="erase-yes">Erase it</button>
+    </div>
+  </dialog>
+
+  <dialog class="sheet small-sheet" id="refused" aria-labelledby="refused-title">
+    <h2 id="refused-title">That file was not opened</h2>
+    <p>Your board is unchanged.</p>
+    <ul id="refused-list"></ul>
+    <div class="sheet-foot"><button type="button" class="main-button" data-act="refused-ok">Back to the desk</button></div>
+  </dialog>
+
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <div id="print"></div>
+  <noscript><p class="boot">Kit Relay needs JavaScript. It runs only in this browser.</p></noscript>
+</body>
+</html>

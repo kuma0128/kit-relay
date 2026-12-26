@@ -1,0 +1,223 @@
+{
+  "format": "kit-relay-board",
+  "version": 2,
+  "title": "Outdoor week · fictional requests",
+  "slots": [
+    {
+      "id": "tue",
+      "label": "Tue afternoon",
+      "out": "Tue 13:30",
+      "back": "Tue 16:00"
+    },
+    {
+      "id": "wed",
+      "label": "Wed afternoon",
+      "out": "Wed 13:30",
+      "back": "Wed 16:00"
+    },
+    {
+      "id": "thu",
+      "label": "Thu afternoon",
+      "out": "Thu 13:30",
+      "back": "Thu 16:00"
+    }
+  ],
+  "items": [
+    {
+      "id": "sign",
+      "name": "A-frame sign",
+      "count": 2,
+      "art": "sign"
+    },
+    {
+      "id": "cooler",
+      "name": "Rolling cooler",
+      "count": 2,
+      "art": "cooler"
+    },
+    {
+      "id": "speaker",
+      "name": "Portable speaker",
+      "count": 2,
+      "art": "speaker"
+    },
+    {
+      "id": "cord",
+      "name": "Extension cord",
+      "count": 1,
+      "art": "reel"
+    },
+    {
+      "id": "net",
+      "name": "Pop-up net",
+      "count": 2,
+      "art": "net"
+    },
+    {
+      "id": "wagon",
+      "name": "Wagon",
+      "count": 1,
+      "art": "wagon"
+    }
+  ],
+  "extras": [],
+  "nextTicket": 9,
+  "requests": [
+    {
+      "id": "r-1",
+      "ticket": 1,
+      "event": "Maker pop-up",
+      "group": "Build Club",
+      "slots": [
+        "wed",
+        "tue"
+      ],
+      "kit": [
+        {
+          "item": "cord",
+          "count": 1
+        },
+        {
+          "item": "sign",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "r-2",
+      "ticket": 2,
+      "event": "Five a side",
+      "group": "Futsal Club",
+      "slots": [
+        "thu"
+      ],
+      "kit": [
+        {
+          "item": "net",
+          "count": 2
+        },
+        {
+          "item": "cooler",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "r-3",
+      "ticket": 3,
+      "event": "Welcome walk",
+      "group": "New Student Guides",
+      "slots": [
+        "wed"
+      ],
+      "kit": [
+        {
+          "item": "sign",
+          "count": 1
+        },
+        {
+          "item": "speaker",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "r-4",
+      "ticket": 4,
+      "event": "Soccer clinic",
+      "group": "Coaching Club",
+      "slots": [
+        "wed"
+      ],
+      "kit": [
+        {
+          "item": "net",
+          "count": 1
+        },
+        {
+          "item": "speaker",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "r-5",
+      "ticket": 5,
+      "event": "Club check-in",
+      "group": "Student Council",
+      "slots": [
+        "tue",
+        "wed"
+      ],
+      "kit": [
+        {
+          "item": "sign",
+          "count": 2
+        },
+        {
+          "item": "cooler",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "r-6",
+      "ticket": 6,
+      "event": "Outdoor sound check",
+      "group": "Stage Crew",
+      "slots": [
+        "tue",
+        "thu"
+      ],
+      "kit": [
+        {
+          "item": "speaker",
+          "count": 2
+        },
+        {
+          "item": "cord",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "r-7",
+      "ticket": 7,
+      "event": "Food drive",
+      "group": "Pantry Crew",
+      "slots": [
+        "wed",
+        "tue"
+      ],
+      "kit": [
+        {
+          "item": "cooler",
+          "count": 1
+        },
+        {
+          "item": "wagon",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "r-8",
+      "ticket": 8,
+      "event": "Book drive",
+      "group": "Paper Exchange",
+      "slots": [
+        "wed"
+      ],
+      "kit": [
+        {
+          "item": "sign",
+          "count": 1
+        },
+        {
+          "item": "wagon",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

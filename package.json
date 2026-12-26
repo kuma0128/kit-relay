@@ -1,0 +1,14 @@
+{
+  "name": "kit-relay",
+  "version": "1.0.0",
+  "description": "An offline lending desk that hands student events whole kits of shared gear, or explains exactly why it cannot.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node serve.js",
+    "test": "node --test"
+  }
+}
