@@ -50,7 +50,7 @@ test('unknown fields are refused at every level, including __proto__', () => {
 
 test('wrong versions, counts, ids and references are refused where they are', () => {
   const cases = [
-    [(b) => { b.version = 3; }, 'version'],
+    [(b) => { b.version = 4; }, 'version'],
     [(b) => { b.nextTicket = 5; }, 'nextTicket'],
     [(b) => { b.nextTicket = '6'; }, 'nextTicket'],
     [(b) => { b.title = '   '; }, 'title'],

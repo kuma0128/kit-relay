@@ -6,7 +6,7 @@
 // open, so files of two releases do not meet in one page.
 
 // Change this name with every release. Without that, visitors keep the files they already have.
-const CACHE = 'kit-relay-v5';
+const CACHE = 'kit-relay-v8';
 const FILES = [
   './',
   './index.html',

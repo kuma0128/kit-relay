@@ -1,18 +1,18 @@
 // Connects the page to the board: events in, markup out, undo and storage around it.
 
 import { stamped } from './art.js';
-import { blankBoard, exampleBoard, isDisposable, isExample, withLateRequest } from './example.js';
+import { blankBoard, exampleBoard, isDisposable, isExample, tradeOffBoard, withLateRequest, withWalkIn } from './example.js';
 import { analyse, handoffs } from './explain.js';
 import {
   UNREADABLE, kitFromCounts, problems, readCount, requestDraft, requestForm, setupDraft, setupForm, spokenCount, unreadableCounts,
 } from './forms.js';
 import {
-  LIMITS, applyChange, applySetup, boardFileName, dropRequest, freshId, parseBoardFile, putRequest, serializeBoard, validateBoard,
+  LIMITS, applyChange, applySetup, boardFileName, dropRequest, freshId, issueConflicts, issuePlan, parseBoardFile, putRequest, releaseTicket, serializeBoard, validateBoard,
 } from './model.js';
 import { lendingSheet, slips } from './print.js';
 import { replanNote, slipTexts, staleNotice, staleSlips, whatChanged } from './replan.js';
 import { createStore } from './store.js';
-import { counter, notBackCard, queueCard, summary, ticketNo } from './view.js';
+import { bookingCard, counter, keepCard, notBackCard, planFor, queueCard, summary, ticketNo } from './view.js';
 
 const STORAGE = 'kit-relay:board:v1';
 const STORAGE_UNREADABLE = 'kit-relay:unreadable';
@@ -72,6 +72,8 @@ function startOver(message) {
   if ($('sheet').open) $('sheet').close();
   if ($('not-back').open) $('not-back').close();
   if ($('queue').open) $('queue').close();
+  if ($('keep').open) $('keep').close();
+  if ($('confirm').open) $('confirm').close();
   if ($('replace').open) settleReplace('no');
   store.reset(exampleBoard());
   setMode('first', { animate: false });
@@ -105,8 +107,9 @@ function replan() {
 }
 
 /** Takes a validated board. */
-function commit(board, message, { isNewBoard = false } = {}) {
+function commit(board, message, { isNewBoard = false, issued = false } = {}) {
   if (!store.commit(board, { isNewBoard })) return;
+  if (issued) store.settle();
   const isKept = keep();
   render({ animate: true });
   const news = `${message}${staleNotice(replan().stale)}`;
@@ -135,7 +138,9 @@ function render({ animate = false } = {}) {
   document.title = `${a.board.title} · Kit Relay`;
   $('board-title').textContent = a.board.title;
   $('score').innerHTML = stamped(now.score);
-  $('queue-check').hidden = total < 2;
+  $('queue-check').hidden = a.board.requests.filter((r) => !r.issued).length < 2;
+  $('issue-check').hidden = !a.board.requests.some((r, i) => !r.issued && planFor(a, mode).slotOf[i] >= 0);
+  $('keep-check').hidden = a.protectedPlan === a.relay;
   $('score-spoken').textContent = total > 0 ? `${now.score.replace('/', ' of ')} ` : '';
   $('headline-line').textContent = now.line;
   $('headline-notes').textContent = now.notes.join(' ');
@@ -285,6 +290,8 @@ function submitForm() {
     refuse(result.errors);
     return;
   }
+  const conflicts = issueConflicts(board, result.board);
+  if (conflicts.length) { refuse(conflicts); return; }
   $('sheet').close();
   if (kind === 'setup') commit(result.board, 'Desk saved.');
   else commit(result.board, draft.id ? 'Ticket saved.' : 'Event added to the line.');
@@ -371,7 +378,7 @@ function printOut(content) {
 }
 
 window.addEventListener('beforeprint', () => {
-  if (!$('print').hasChildNodes()) $('print').innerHTML = lendingSheet(current(), mode);
+  if (!$('print').hasChildNodes()) $('print').innerHTML = lendingSheet(current(), $('keep').open ? 'keep' : mode);
 });
 window.addEventListener('afterprint', () => $('print').replaceChildren());
 
@@ -388,13 +395,40 @@ function travel(didMove, message) {
   $('status').textContent = `${news} ${summary(current(), mode).spoken}`;
 }
 
+let pending = null;
+function confirmBooking(chosen, release = '') {
+  pending = { board: store.board, chosen, release };
+  $('confirm-title').textContent = release ? 'Release this ticket?' : chosen === 'keep' ? 'Issue protected plan?' : 'Issue this plan?';
+  $('confirm-body').innerHTML = bookingCard(current(), chosen, release);
+  $('confirm-yes').textContent = release ? 'Release ticket' : 'Issue tickets';
+  $('confirm').showModal();
+  $('confirm').scrollTop = 0;
+  $('confirm-title').focus({ preventScroll: true });
+}
+
 const actions = {
+  'issue'() { confirmBooking(mode); },
+  'issue-protected'() { $('keep').close(); confirmBooking('keep'); },
+  'confirm-no'() { $('confirm').close(); },
+  'confirm-yes'() {
+    $('confirm').close();
+    const { board, chosen, release } = pending;
+    if (board !== store.board) { say('The board changed. Review it first.'); return; }
+    const result = validateBoard(release ? releaseTicket(board, release) : issuePlan(board, planFor(current(), chosen)));
+    if (!result.ok) { showRefusal(result.errors); return; }
+    mode = 'relay';
+    document.querySelector('input[name="mode"][value="relay"]').checked = true;
+    commit(result.board, release ? 'Ticket released. Check the new plan.' : 'Tickets issued. Print a fresh set of slips.', { issued: !release });
+    $('counter').focus({ preventScroll: true });
+  },
+  'walk-in'() { commit(withWalkIn(store.board), 'Ticket 06 wants the Thursday camera. Issued kits stay reserved.'); },
   'undo'() { travel(store.undo(), 'Undone.'); },
   'redo'() { travel(store.redo(), 'Done again.'); },
   'setup'() { openForm('setup', setupDraft(store.board), 'title'); },
   'add'() { openForm('request', requestDraft(store.board, null), 'event'); },
   'edit'(el) {
     const request = store.board.requests.find((entry) => entry.id === el.dataset.id);
+    if (request?.issued) { confirmBooking(mode, request.id); return; }
     if (request) openForm('request', requestDraft(store.board, request), 'event');
   },
   'late'() {
@@ -412,7 +446,15 @@ const actions = {
     // The button is gone, so follow the ticket it helped.
     focusOn($('counter'), `tag-${tag}`);
   },
-  // Only reads the board. The answer is drawn in a dialog and forgotten when it closes.
+  // Preview is read-only. Issuing a plan takes a separate confirmation.
+  'keep'() {
+    $('keep-result').innerHTML = keepCard(current());
+    $('keep').showModal();
+    $('keep').scrollTop = 0;
+    $('keep-title').focus({ preventScroll: true });
+  },
+  'keep-close'() { $('keep').close(); },
+  'keep-sheet'() { printOut(lendingSheet(current(), 'keep')); },
   'queue'() {
     $('queue-result').innerHTML = queueCard(current());
     $('queue').showModal();
@@ -514,6 +556,7 @@ const actions = {
     if (await replaceBoard(blankBoard(), 'relay', 'New board started.')) openForm('setup', setupDraft(store.board), 'title');
   },
   async 'load-example'() { await replaceBoard(exampleBoard(), 'first', 'This is the example.'); },
+  async 'trade-off'() { await replaceBoard(tradeOffBoard(), 'relay', 'Try protecting the first-come tickets.'); },
   'save-file'() {
     downloadBoard();
     say('Board saved to a file.');
@@ -626,6 +669,8 @@ window.addEventListener('storage', (event) => {
   // Its answer was about the board that has just been replaced.
   if ($('not-back').open) $('not-back').close();
   if ($('queue').open) $('queue').close();
+  if ($('keep').open) $('keep').close();
+  if ($('confirm').open) $('confirm').close();
   render();
   say(`Updated from another tab.${wasEditing ? ' The sheet you had open was closed without saving.' : ''}${staleNotice(replan().stale)}`, true);
 });

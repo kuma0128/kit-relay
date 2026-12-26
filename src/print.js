@@ -1,6 +1,5 @@
 // Paper for the counter: one lending sheet for the desk, one slip per event.
 
-import { stamped } from './art.js';
 import { handoffs, shortages, usedAt } from './explain.js';
 import { html } from './html.js';
 import { planFor, ticketNo, times } from './view.js';
@@ -9,7 +8,11 @@ const box = html`<span class="p-box"></span>`;
 const blank = html`<span class="p-blank"></span>`;
 const nameOf = (board, id) => board.items.find((item) => item.id === id).name;
 const tickets = (board, indexes, separator = ', ') => indexes.map((i) => ticketNo(board.requests[i])).join(separator);
-const planName = (mode) => (mode === 'first' ? 'First come plan' : 'Relay plan');
+const paperTitle = (board, plan, mode) => {
+  if (!plan.slotOf.some((s, i) => s >= 0 && !board.requests[i].issued) && plan.booked) return 'Issued plan';
+  return 'Draft · ' + planName(mode);
+};
+const planName = (mode) => ({ first: 'First come plan', relay: 'Relay plan', keep: 'Protected plan' })[mode];
 
 export function lendingSheet(a, mode) {
   const { board } = a;
@@ -20,7 +23,7 @@ export function lendingSheet(a, mode) {
 
   return html`<article class="p-sheet">
     <header class="p-head"><div><p class="p-kicker">Kit Relay lending sheet</p><h1>${board.title}</h1></div>
-      <p class="p-score">${planName(mode)}<br><b>${plan.booked} of ${total} whole kits</b></p></header>
+      <p class="p-score">${paperTitle(board, plan, mode)}<br><b>${plan.booked} of ${total} whole kits</b></p></header>
     ${board.slots.map((slot, s) => {
     const here = board.requests.map((_, i) => i).filter((i) => plan.slotOf[i] === s);
     const borrow = board.extras.filter((extra) => extra.slot === slot.id);
@@ -33,7 +36,7 @@ export function lendingSheet(a, mode) {
         <thead><tr><th scope="col">No.</th><th scope="col">Event</th><th scope="col">Whole kit</th><th scope="col">Out</th><th scope="col">Back</th></tr></thead>
         <tbody>${here.map((i) => {
     const request = board.requests[i];
-    return html`<tr><td class="p-no">${ticketNo(request)}</td><td><b>${request.event}</b>${request.group && html`<br>${request.group}`}</td>
+    return html`<tr><td class="p-no">${ticketNo(request)}${request.issued && html`<small>Issued</small>`}</td><td><b>${request.event}</b>${request.group && html`<br>${request.group}`}</td>
           <td>${request.kit.map((line) => html`<span class="p-piece">${box} ${times(line.count, nameOf(board, line.item))}</span>`)}</td>
           <td class="p-tick">${box}</td><td class="p-tick">${box}</td></tr>`;
   })}</tbody></table>`}
@@ -81,15 +84,15 @@ function slip(a, mode, index) {
   const outbound = links.filter((entry) => entry.from === s && entry.givers.includes(index));
 
   return html`<article class="p-slip">
-    <header class="p-head"><div><p class="p-kicker"><b>${planName(mode)}</b> · ${board.title}</p><h1>${request.event}</h1>${request.group && html`<p>${request.group}</p>`}</div>
-      <div class="p-ticket"><span class="sr">Ticket ${request.ticket}</span>${stamped(ticketNo(request))}</div></header>
+    <header class="p-head"><div><p class="p-kicker"><b>${request.issued ? 'Issued' : 'Draft · ' + planName(mode)}</b> · ${board.title}</p><h1>${request.event}</h1>${request.group && html`<p>${request.group}</p>`}</div>
+      <div class="p-ticket">#${ticketNo(request)}</div></header>
     <dl class="p-times"><div><dt>Pick up</dt><dd>${slot.out || blank}</dd></div><div><dt>Bring back</dt><dd>${slot.back || blank}</dd></div><div><dt>For</dt><dd>${slot.label}</dd></div></dl>
     <table><thead><tr><th scope="col">Piece</th><th scope="col">Qty</th><th scope="col">Out</th><th scope="col">Back</th><th scope="col">Condition</th></tr></thead>
       <tbody>${request.kit.map((line) => html`<tr><td><b>${nameOf(board, line.item)}</b></td><td>${line.count}</td><td class="p-tick">${box}</td><td class="p-tick">${box}</td><td class="p-notes"></td></tr>`)}</tbody></table>
     ${inbound.map((entry) => inboundText(board, index, entry))}
     ${outbound.map((entry) => outboundText(board, plan, index, entry))}
     <p class="p-rule">Hand over only when every Out box is ticked. Desk initials: out ${blank} back ${blank}</p>
-    <footer class="p-stub"><b>${ticketNo(request)} ${request.event}</b> (${planName(mode)}) Pick up ${slot.out || blank} Bring back ${slot.back || blank}<br>${request.kit.map((line) => times(line.count, nameOf(board, line.item))).join(', ')}</footer>
+    <footer class="p-stub"><b>${ticketNo(request)} ${request.event}</b> (${request.issued ? 'Issued' : 'Draft · ' + planName(mode)}) Pick up ${slot.out || blank} Bring back ${slot.back || blank}<br>${request.kit.map((line) => times(line.count, nameOf(board, line.item))).join(', ')}</footer>
   </article>`;
 }
 

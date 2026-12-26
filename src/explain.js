@@ -6,7 +6,24 @@ import { createDesk, decidingRule, firstCome } from './solver.js';
 
 export function analyse(board) {
   const desk = createDesk(board);
-  return { board, desk, first: firstCome(board), relay: desk.plan };
+  const first = firstCome(board);
+  const relay = desk.plan;
+  const protectedPlan = first.slotOf.some((s, i) => s >= 0 && relay.slotOf[i] < 0)
+    ? desk.keepingClubs(first) : relay;
+  return { board, desk, first, relay, protectedPlan };
+}
+
+/** Compare reservations with restarting the whole queue under the protective rule. */
+export function restartCost(board) {
+  const released = { ...board, requests: board.requests.map(({ issued, ...request }) => request) };
+  const fresh = analyse(released);
+  const affected = [];
+  board.requests.forEach((r, i) => {
+    if (!r.issued) return;
+    const target = board.slots[fresh.protectedPlan.slotOf[i]];
+    if (target?.id !== r.issued) affected.push({ request: r, from: r.issued, to: target?.id ?? null });
+  });
+  return { affected, fresh: fresh.protectedPlan.booked };
 }
 
 /** Event indexes that change between two plans of the same board. */
@@ -47,7 +64,7 @@ export function usedAt(board, plan, s, itemId) {
  */
 export function shortages(board, plan, index, { earlierOnly = false } = {}) {
   const seen = earlierOnly
-    ? { slotOf: plan.slotOf.map((s, i) => (i < index ? s : -1)) }
+    ? { slotOf: plan.slotOf.map((s, i) => (i < index || board.requests[i].issued ? s : -1)) }
     : { slotOf: plan.slotOf.map((s, i) => (i === index ? -1 : s)) };
   return board.requests[index].slots.map((slotId) => {
     const s = board.slots.findIndex((slot) => slot.id === slotId);
@@ -106,6 +123,7 @@ export function singleChanges(a, index) {
     }
   }
   for (const request of board.requests) {
+    if (request.issued) continue;
     for (const slot of board.slots) {
       if (!request.slots.includes(slot.id)) changes.push({ type: 'open', request: request.id, slot: slot.id });
     }
@@ -226,6 +244,12 @@ export function whatIfNotBack(a, { item, to }) {
     open.forEach((i, place) => { slotOf[i] = part.slotOf[place]; });
     return { slotOf, booked: slotOf.filter((s) => s >= 0).length };
   };
+  // A late return can make the issued subset itself impossible. Name every affected
+  // recipient and stop. Replanning in that case would revoke a promise by stealth.
+  if (!desk.plan) {
+    const atRisk = open.filter((i) => board.requests[i].issued === slot && board.requests[i].kit.some((x) => x.item === item));
+    return { atRisk, left: stockAt(rest, slot, item), needed: usedAt(board, relay, to, item), plan: null };
+  }
   const plan = withPast(desk.plan);
   const changed = diffPlans(relay, plan);
   const standIn = { type: 'borrow', slot, item, count: 1 };

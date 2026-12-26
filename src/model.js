@@ -2,7 +2,7 @@
 // Every board in the app (typed, imported, restored) passes validateBoard first.
 
 export const FORMAT = 'kit-relay-board';
-export const VERSION = 2;
+export const VERSION = 3;
 
 export const LIMITS = Object.freeze({
   requests: 12,
@@ -143,7 +143,7 @@ function readBoard(input, fail) {
   const top = record(input, isV1 ? KEYS_V1 : KEYS, 'board', fail);
   if (!top) return null;
   if (top.format !== FORMAT) fail('format', 'This is not a Kit Relay board');
-  if (!isV1 && top.version !== VERSION) fail('version', `This app reads board versions 1 to ${VERSION}`);
+  if (!isV1 && top.version !== 2 && top.version !== VERSION) fail('version', `This app reads board versions 1 to ${VERSION}`);
 
   const title = text(top.title, { at: 'title', what: 'Board name', max: LIMITS.title, required: true, phone: true }, fail);
 
@@ -205,7 +205,9 @@ function readBoard(input, fail) {
     at: 'requests', max: LIMITS.requests, many: `A board holds up to ${LIMITS.requests} events`,
   }, fail).forEach((value, index) => {
     const at = `requests[${index}]`;
-    const request = record(value, ['id', 'ticket', 'event', 'group', 'slots', 'kit'], at, fail);
+    const fields = ['id', 'ticket', 'event', 'group', 'slots', 'kit'];
+    if (top.version === 3 && value && Object.hasOwn(value, 'issued')) fields.push('issued');
+    const request = record(value, fields, at, fail);
     if (!request) return;
     const id = identifier(request.id, requestIds, `${at}.id`, fail);
     const ticket = whole(request.ticket, { at: `${at}.ticket`, what: 'Ticket number', min: 1, max: LIMITS.ticket }, fail);
@@ -238,7 +240,11 @@ function readBoard(input, fail) {
       kit.push({ item, count });
     });
 
-    requests.push({ id, ticket, event, group, slots: [...chosen], kit });
+    const clean = { id, ticket, event, group, slots: [...chosen], kit };
+    if (fields.includes('issued')) {
+      clean.issued = reference(request.issued, chosen, at + '.issued', 'The issued time for ticket ' + ticket, fail);
+    }
+    requests.push(clean);
   });
 
   let nextTicket = lastTicket + 1;
@@ -247,7 +253,52 @@ function readBoard(input, fail) {
     if (nextTicket <= lastTicket) fail('nextTicket', 'The next ticket number should be above every ticket in the line');
   }
 
-  return { format: FORMAT, version: VERSION, title, slots, items, extras, nextTicket, requests };
+  const board = { format: FORMAT, version: VERSION, title, slots, items, extras, nextTicket, requests };
+  // Validate the promised subset independently of the optimizer, including shared pieces.
+  for (const slot of slots) {
+    const issued = requests.filter((r) => r.issued && r.issued === slot.id);
+    if (!issued.length) continue;
+    for (const item of items) {
+      const users = issued.filter((r) => r.kit.some((piece) => piece.item === item.id));
+      const need = users.reduce((sum, r) => sum + r.kit.find((piece) => piece.item === item.id).count, 0);
+      if (need > stockAt(board, slot.id, item.id)) {
+        fail('requests', `Issued tickets ${users.map((r) => r.ticket).join(', ')} need ${need} × ${item.name} for ${slot.label}. Release a ticket first`);
+      }
+    }
+  }
+  return board;
+}
+
+/** Confirm the current allocation. A new arrival can only use what is left. */
+export function issuePlan(board, plan) {
+  return {
+    ...board, version: VERSION,
+    requests: board.requests.map((r, i) => r.issued || plan.slotOf[i] < 0 ? r : { ...r, issued: board.slots[plan.slotOf[i]].id }),
+  };
+}
+
+export function releaseTicket(board, id) {
+  const requests = board.requests.map((r) => {
+    if (r.id !== id) return r;
+    const { issued, ...free } = r;
+    return free;
+  });
+  return { ...board, requests };
+}
+
+/** An edit cannot change a commitment. Opening another file starts a different board. */
+export function issueConflicts(before, after) {
+  return before.requests.flatMap((r) => {
+    if (!r.issued) return [];
+    const req = after.requests.find((row) => row.id === r.id);
+    const fingerprint = (b, row) => {
+      const time = b.slots.find((s) => s.id === r.issued);
+      const kit = row?.kit.map((p) => [p.item, b.items.find((k) => k.id === p.item)?.name, p.count]);
+      return JSON.stringify([row?.issued, row?.ticket, row?.event, row?.group, kit, time?.label, time?.out, time?.back]);
+    };
+    if (fingerprint(before, r) === fingerprint(after, req)) return [];
+    return [{ at: 'requests', text: `Release ticket ${r.ticket} (${r.event}) before changing its booking` }];
+  });
 }
 
 /* ---------- files ---------- */
@@ -299,14 +350,14 @@ export function putRequest(board, { id, event, group, slots, kit }) {
   const at = board.requests.findIndex((request) => request.id === id);
   if (at >= 0) {
     const requests = [...board.requests];
-    requests[at] = { id, ticket: requests[at].ticket, event, group, slots, kit };
+    requests[at] = { ...requests[at], event, group, slots, kit };
     return { ...board, requests };
   }
   let line = board.requests;
   // A removed ticket's number is not given out again, so an old slip cannot match a new event.
   // Only undo, or running past 999, winds the numbers back.
   let ticket = Math.max(board.nextTicket ?? 1, (line.at(-1)?.ticket ?? 0) + 1);
-  if (ticket > LIMITS.ticket) {
+  if (ticket > LIMITS.ticket && !line.some((r) => r.issued)) {
     line = line.map((request, index) => ({ ...request, ticket: index + 1 }));
     ticket = line.length + 1;
   }

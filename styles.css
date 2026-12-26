@@ -402,6 +402,10 @@ button { touch-action: manipulation; }
 .line { min-width: 0; padding: 18px 24px 24px var(--edge); border-right: 2px solid var(--ink); }
 .line-title { font: 700 clamp(30px, 2.7vw, 42px)/1 var(--display); font-stretch: condensed; }
 .line .tags { margin-top: 16px; }
+.promise { margin-top: 12px; padding-block: 10px; border-block: 2px dashed var(--paper); line-height: 1.28; overflow-wrap: anywhere; }
+.promise b { color: #ff996d; font-size: 18px; }
+.promise p { margin-block: 7px; }
+.promise .chip { background: var(--tag); color: var(--ink); }
 .line.has-waiting { background: var(--ink); color: var(--tag); }
 .line.has-waiting .tag { color: var(--ink); filter: none; }
 .line.has-waiting .tag-face::before { background: var(--ink); }
@@ -600,6 +604,24 @@ button { touch-action: manipulation; }
   font-weight: 650; text-decoration: underline; text-underline-offset: 4px;
 }
 .queue-link:hover { color: var(--rust); }
+.issue-link { margin-right: 14px; }
+.keep-link { margin-right: 16px; color: var(--rust); }
+#keep { width: min(720px, calc(100vw - 30px)); }
+#keep .sheet-head { margin-bottom: 0; }
+#keep .sheet-head button { padding: 4px; min-width: 44px; font-size: 24px; }
+.keep-list { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.keep-list th, .keep-list td { text-align: left; vertical-align: top; border-block: 1px solid var(--soft); padding: 8px 4px; overflow-wrap: anywhere; }
+.keep-list th:first-child { width: 37%; }
+.keep-list :is(th,td):last-child { background: var(--tag); }
+.keep-list b { color: var(--rust); }
+@media (max-width: 480px) {
+  #keep .queue-stats div { display: flex; flex-direction: column; justify-content: space-between; }
+  .keep-list { font-size: 13px; }
+  .keep-list th:first-child { width: 31%; }
+  .keep-list :is(th,td):last-child { width: 26%; }
+  .keep-list th, .keep-list td { padding: 6px 2px; }
+  #keep .sheet-head h2 { font-size: 26px; }
+}
 #queue .sheet-head { margin-bottom: 8px; }
 #queue .sheet-foot { margin-top: 14px; }
 #queue .sheet-head button { min-height: 40px; min-width: 40px; padding: 4px; font-size: 25px; line-height: 1; }
@@ -613,7 +635,7 @@ button { touch-action: manipulation; }
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-block: 14px; border: 2px solid var(--ink); background: var(--tag);
 }
-.queue-stats div { padding: 8px 10px; }
+.queue-stats div { padding: 8px 10px; overflow-wrap: anywhere; }
 .queue-stats div + div { border-left: 2px dashed var(--ink); }
 .queue-stats div:last-child { background: var(--orange); }
 .queue-stats b { display: block; font: 700 36px/1 var(--display); font-stretch: condensed; }
@@ -716,6 +738,8 @@ button { touch-action: manipulation; }
   @page { margin: 13mm; }
   body { background: #fff; color: #000; font-size: 10.5pt; }
   body > *:not(#print) { display: none !important; }
+  dialog::backdrop { display: none !important; }
+  #print { overflow-wrap: anywhere; }
   #print { display: block; }
 
   .p-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; padding-bottom: 3mm; border-bottom: 1.2pt solid #000; }
@@ -730,14 +754,15 @@ button { touch-action: manipulation; }
   #print table { width: 100%; margin-top: 2.5mm; border-collapse: collapse; }
   #print th, #print td { padding: 1.6mm 2mm; border: .5pt solid #000; text-align: left; vertical-align: top; }
   .p-no { font: 700 14pt/1 var(--display); }
-  .p-piece { display: inline-block; margin-right: 4mm; white-space: nowrap; }
+  .p-piece { display: inline-block; max-width: 100%; margin-right: 4mm; overflow-wrap: anywhere; }
   .p-tick { width: 14mm; }
   .p-notes { width: 38%; }
   .p-box { display: inline-block; width: 3.8mm; height: 3.8mm; border: 1pt solid #000; vertical-align: -.6mm; }
   .p-blank { display: inline-block; width: 26mm; height: 1em; border-bottom: .6pt solid #000; }
 
   .p-slip { break-inside: avoid; margin-bottom: 9mm; padding: 5mm; border: 1.2pt solid #000; }
-  .p-ticket .stamped { height: 15mm; }
+  .p-ticket { font: 700 25pt/1 var(--display); white-space: nowrap; }
+  .p-no small { display: block; font: 700 8pt/1.5 var(--text); }
   .p-times { display: flex; gap: 9mm; margin-top: 3mm; }
   .p-times dt { font-size: 9pt; }
   .p-times dd { font-size: 14pt; font-weight: 700; }

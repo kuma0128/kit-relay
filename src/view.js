@@ -1,9 +1,9 @@
 // Turns an analysed board into markup. No DOM access, so tests can read the output.
 
 import { emptyRail, gear, stamped } from './art.js';
-import { isExample } from './example.js';
+import { isExample, isIssuedTradeOff } from './example.js';
 import {
-  diffPlans, explainStay, explainWaiting, findRescues, handoffCount, handoffs, shortages, usedAt, whatIfNotBack,
+  diffPlans, explainStay, explainWaiting, findRescues, handoffCount, handoffs, restartCost, shortages, usedAt, whatIfNotBack,
 } from './explain.js';
 import { html, joined } from './html.js';
 import { queueTest } from './solver.js';
@@ -11,7 +11,7 @@ import { LIMITS, extraAt, stockAt } from './model.js';
 
 export const ticketNo = (request) => String(request.ticket).padStart(2, '0');
 export const times = (count, name) => (count > 1 ? `${name} ×${count}` : name);
-export const planFor = (a, mode) => (mode === 'first' ? a.first : a.relay);
+export const planFor = (a, mode) => (mode === 'keep' ? a.protectedPlan : mode === 'first' ? a.first : a.relay);
 
 const one = (count, single, plural) => (count === 1 ? single : plural);
 const itemOf = (board, id) => board.items.find((item) => item.id === id);
@@ -32,11 +32,13 @@ export function summary(a, mode) {
   if (total === 0) return { score: '0', line: 'The desk is open.', notes: ['Add the first event.'], spoken: 'The desk is open. No events yet.' };
 
   const notes = [];
+  const fixed = a.board.requests.filter((r) => r.issued).length;
+  if (fixed) notes.push(`${fixed} issued. Kits and times reserved.`);
   if (mode === 'first') {
     notes.push(waiting === 0 ? 'Nobody goes empty-handed.' : `${waiting} ${one(waiting, 'goes', 'go')} empty-handed.`);
   } else {
     const { moves, gains, loses } = diffPlans(a.first, a.relay);
-    if (moves.length + gains.length + loses.length === 0) notes.push('First come already found this plan.');
+    if (!fixed && moves.length + gains.length + loses.length === 0) notes.push('First come already found this plan.');
     if (moves.length > 0) notes.push(`${moves.length} ${one(moves.length, 'changes', 'change')} time compared with first come.`);
     if (loses.length > 0) {
       const tickets = loses.map((i) => ticketNo(a.board.requests[i])).join(', ');
@@ -70,7 +72,7 @@ function kitPieces(board, request, missing = new Set()) {
 function ticketHead(request, stampText) {
   return html`
     <div class="tag-top">${stamped(ticketNo(request), 'tag-no')}${stampText && html`<span class="stamp">${stampText}</span>`}</div>
-    <h4 class="tag-name"><button type="button" class="tag-open" data-act="edit" data-id="${request.id}" data-focus="tag-${request.id}"><span class="sr">Edit ticket ${request.ticket}: </span>${request.event}</button></h4>
+    <h4 class="tag-name"><button type="button" class="tag-open" data-act="edit" data-id="${request.id}" data-focus="tag-${request.id}"><span class="sr">${request.issued ? 'Review issued' : 'Edit'} ticket ${request.ticket}: </span>${request.event}</button></h4>
     ${request.group && html`<p class="tag-group">${request.group}</p>`}`;
 }
 
@@ -104,12 +106,13 @@ function bookedTag(a, mode, index) {
   const others = request.slots.filter((slotId) => slotId !== board.slots[s].id);
 
   let note;
-  if (moved) note = html`First come gave it ${board.slots[before].label}. ${stayText(a, index, before)}`;
+  if (request.issued) note = html`<b>Reserved.</b> Select the name to release.`;
+  else if (moved) note = html`First come gave it ${board.slots[before].label}. ${stayText(a, index, before)}`;
   else if (others.length === 0) note = html`<b>Only works ${board.slots[s].label}.</b>`;
   else note = html`Also works ${others.map((slotId) => labelOf(board, slotId)).join(', ')}.`;
 
   return html`<li class="tag${moved && ' is-moved'}${found && ' is-found'}" data-tag="${request.id}"><div class="tag-face">
-    ${ticketHead(request, (moved && 'Moved') || (found && 'Whole kit'))}
+    ${ticketHead(request, (request.issued && 'Issued') || (moved && 'Moved') || (found && 'Whole kit'))}
     ${kitPieces(board, request)}
     <p class="tag-note">${place > 0 && !moved && html`${ordinal(place + 1)} choice. `}${note}</p>
     <button type="button" class="slip-button" data-act="print-one" data-id="${request.id}" data-focus="slip-${request.id}">Print slip<span class="sr"> for ${request.event}</span></button>
@@ -129,6 +132,7 @@ function reasons(board, short) {
 function verdict(a, index) {
   const why = explainWaiting(a, index);
   const total = a.board.requests.length;
+  if (!why.possible && a.board.requests.some((r) => r.issued)) return html`<p class="verdict">No plan can fill this kit with the current stock and issued tickets.</p>`;
   if (!why.possible) return html`<p class="verdict">Even an empty desk cannot fill this kit at a time it can use.</p>`;
   const also = why.alsoGains.length > 0 && html` (${chips(a.board, why.alsoGains)} would get in too)`;
   // lineOrder already says where the deciding ticket would go.
@@ -239,6 +243,14 @@ export function notBackCard(a, handoff) {
   const who = (i) => html`${chip(board.requests[i])} <b>${board.requests[i].event}</b>`;
   const when = (slotOf, i) => board.slots[slotOf[i]].label;
 
+  if (late.atRisk) {
+    return html`<p class="queue-scope">Issued tickets at risk</p>
+      <p class="queue-lead">One late ${name} leaves too few for ${chips(board, late.atRisk)} at ${next.label}.</p>
+      <p>There would be ${left} left. The full plan needs ${needed}.</p>
+      <h3>Keep the promises</h3><p>Borrow one ${name} for ${next.label} to cover the missing piece.
+      Otherwise, contact ${joined(late.atRisk.map(who), ' and ')} before releasing a ticket.</p>
+      <p class="late-rules">This is a test. No issued ticket was released.</p>`;
+  }
   const isCovered = left >= needed;
   const hits = !isCovered && html`<h3>Who is hit</h3>
     <ul class="late-list">
@@ -255,6 +267,47 @@ export function notBackCard(a, handoff) {
     ${isCovered && html`<h3>Nobody is hit</h3><p>${name}: ${next.label} needs ${needed} and the desk still has ${left}.</p>`}
     ${hits}
     <p class="late-rules">This tests one late ${name}${handoff.count > 1 && `, while the plan counts on ${handoff.count} coming back`}. What went out before ${next.label} stays as it was. The times still to come are solved again by the same four rules. Nothing here changes or saves the board.</p>`;
+}
+
+/** A printable alternative when maximizing the count would displace earlier bookings. */
+export function keepCard(a) {
+  const { board, first, relay, protectedPlan: keep } = a;
+  const { loses } = diffPlans(first, relay);
+  const gap = relay.booked - keep.booked;
+  const moves = diffPlans(first, keep).moves.length;
+  const due = handoffCount(board, keep);
+  const label = (plan, i) => board.slots[plan.slotOf[i]]?.label ?? 'Waits';
+  return html`<p class="queue-scope">Alternative for this board</p>
+    <p class="queue-lead">The relay would put ${chips(board, loses)} back in line. Keep every first-come ticket and
+      ${gap === 0 ? 'serve just as many events.' : `serve ${gap} fewer.`}</p>
+    <div class="queue-stats">
+      <div>First come<b>${first.booked}</b></div><div>Relay<b>${relay.booked}</b></div><div>Protected<b>${keep.booked}</b></div>
+    </div>
+    <table class="keep-list"><thead><tr>
+      <th scope="col">Event</th><th scope="col">First come</th><th scope="col">Relay</th><th scope="col">Protected</th>
+    </tr></thead><tbody>${board.requests.map((r, i) => html`<tr>
+      <th scope="row">${chip(r)} ${r.event}</th>
+      <td>${label(first, i)}</td><td>${label(relay, i)}</td>
+      <td>${keep.slotOf[i] !== relay.slotOf[i] ? html`<b>${label(keep, i)}</b>` : label(keep, i)}</td>
+    </tr>`)}</tbody></table>
+    <h3>Before you hand out the slips</h3>
+    <p>${moves === 0 ? 'All first-come times stay the same.' : `Confirm a different time with ${moves} ${one(moves, 'event', 'events')}.`}
+      ${due === 0 ? 'No immediate handoffs.' : `${due} ${one(due, 'piece needs', 'pieces need')} to be back for the very next pickup.`}</p>
+    <p class="late-rules">A different queue may protect different clubs. Issue this plan to reserve the protected column, including times. Future requests can use only what remains.</p>`;
+}
+
+/** The confirmation is deliberately specific about the people and times affected. */
+export function bookingCard(a, mode, release) {
+  const plan = planFor(a, mode);
+  const list = a.board.requests.flatMap((r, i) => {
+    if (release ? r.id !== release : r.issued || plan.slotOf[i] < 0) return [];
+    const slot = a.board.slots[plan.slotOf[i]];
+    return html`<li>${chip(r)} <b>${r.event}</b> · ${slot.label}${slot.out && ' (' + slot.out + ')'}</li>`;
+  });
+  return html`<ul class="late-list">${list}</ul>
+    ${release ? html`<p>This ticket will go back into the line and may lose its kit or move. Collect the old slip first.</p>`
+    : html`<p>Confirm times with these clubs. Issuing reserves their whole kits at these times until you release or undo.</p>
+    <p class="late-rules">Use Print after issuing. Replace older slips. Keep a file copy before switching boards.</p>`}`;
 }
 
 /** Replay first come on this same board, changing only the queue. */
@@ -293,7 +346,8 @@ export function queueCard(a) {
       ? 'Each possible order counts once.'
       : 'We rotate 1,024 repeatable shuffles so every ticket gets equal turns in every position. Orders can repeat.'}
       The average is over these queues. Real arrivals may differ. The relay always reaches the same maximum count.
-      Its last tie-break uses the line, so who gets a kit can change. This test leaves your board alone.</p>`;
+      Its last tie-break uses the line, so who gets a kit can change. The protected count can also change with the line.
+      ${board.requests.some((r) => r.issued) && 'Issued kits stay reserved in every trial.'} This test leaves your board alone.</p>`;
 }
 
 /* ---------- the counter ---------- */
@@ -339,6 +393,19 @@ function bay(a, mode, s) {
   </section>`;
 }
 
+function promises(board) {
+  if (!board.requests.some((r) => r.issued)) return '';
+  const { affected, fresh } = restartCost(board);
+  if (!affected.length) return '';
+  return html`<div class="promise">
+    <b>If we started over</b>
+    <p>Protecting a fresh queue would serve ${fresh}.</p>
+    ${affected.map(({ request, from, to }) => html`<p>${chip(request)} ${request.event}
+    ${to ? 'would move from ' + labelOf(board, from) + ' to ' + labelOf(board, to) : 'would lose its kit'}.</p>`)}
+    <b>Issued tickets stay put.</b>
+  </div>`;
+}
+
 function line(a, mode) {
   const { board } = a;
   const plan = planFor(a, mode);
@@ -349,6 +416,7 @@ function line(a, mode) {
   else if (board.requests.length === 0) title = 'No events yet';
   return html`<section class="line${waiting.length > 0 && ' has-waiting'}" aria-labelledby="line-title">
     <h3 class="line-title" id="line-title">${title}</h3>
+    ${isIssuedTradeOff(board) ? html`<div class="line-actions"><button type="button" class="late-button" data-act="walk-in" data-focus="walk-in">A sixth club asks for Thursday</button></div>` : promises(board)}
     ${waiting.length > 0 ? html`<ul class="tags">${waiting.map((i) => waitingTag(a, mode, i))}</ul>` : emptyRail}
     <div class="line-actions">
       ${mode === 'relay' && isExample(board) && html`<button type="button" class="late-button" data-act="late" data-focus="late">A late request walks in</button>`}

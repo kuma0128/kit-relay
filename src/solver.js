@@ -58,8 +58,16 @@ export function compile(board) {
     return row;
   });
 
+  const fixed = board.requests.map((r) => r.issued ? slotAt.get(r.issued) : -1);
+  let promised = 0;
+  fixed.forEach((s, i) => {
+    if (s < 0) return;
+    promised |= 1 << i;
+    // Keep the real preference rank for tie breaks. Only the promised column is legal.
+    rank[i] = rank[i].map((value, j) => j === s ? value : -1);
+  });
   const choices = board.requests.map((r) => r.slots.map((id) => slotAt.get(id)));
-  return { n, S, K, cap, need, rank, choices, loads: loadsBySet(need, n, K), units: priceUnits(n, S) };
+  return { n, S, K, cap, need, rank, choices, fixed, promised, loads: loadsBySet(need, n, K), units: priceUnits(n, S) };
 }
 
 /** loads[set * K + k]: how many of item k the whole set of events needs together. */
@@ -140,6 +148,7 @@ function describe(p, slotOf) {
 
 /** Best plan in a finished table. `must` is a set of events that have to be served. */
 function readPlan(table, p, must = 0) {
+  must |= p.promised;
   let winner = -1;
   let winnerCount = -1;
   let winnerPrice = Infinity;
@@ -188,6 +197,12 @@ export function createDesk(board) {
     plan: readPlan(table, p),
     combinations: table.combinations,
 
+    /** Keep all first-come recipients on the list. Their times can still change. */
+    keepingClubs(first) {
+      const must = first.slotOf.reduce((mask, s, i) => (s < 0 ? mask : mask | (1 << i)), 0);
+      return readPlan(table, p, must);
+    },
+
     /** Best plan that serves event i, or null when no plan can. Reads the table already built. */
     planWith(i) {
       return readPlan(table, p, 1 << i);
@@ -222,7 +237,16 @@ export function solve(board) {
 }
 
 // Both the actual queue and the arrival-order check use this same checkout rule.
+function unclaimed(p) {
+  const stock = p.cap.map((row) => [...row]);
+  p.fixed.forEach((s, i) => {
+    if (s >= 0) for (let k = 0; k < p.K; k += 1) stock[s][k] -= p.need[i][k];
+  });
+  return stock;
+}
+
 function checkout(p, left, i) {
+  if (p.fixed[i] >= 0) return p.fixed[i];
   choice: for (const s of p.choices[i]) {
     const row = left[s];
     for (let k = 0; k < p.K; k += 1) if (p.need[i][k] > row[k]) continue choice;
@@ -234,7 +258,7 @@ function checkout(p, left, i) {
 
 export function firstCome(board) {
   const p = compile(board);
-  const left = p.cap.map((row) => [...row]);
+  const left = unclaimed(p);
   return describe(p, board.requests.map((_, i) => checkout(p, left, i)));
 }
 
@@ -250,11 +274,12 @@ export function queueTest(board) {
   const order = board.requests.map((_, i) => i);
   const bins = new Array(n + 1).fill(0);
   const misses = new Array(n).fill(0);
-  const left = p.cap.map((row) => [...row]);
+  const available = unclaimed(p);
+  const left = available.map((row) => [...row]);
   let count = 0;
   function check(start) {
     for (let s = 0; s < p.S; s += 1) {
-      for (let k = 0; k < p.K; k += 1) left[s][k] = p.cap[s][k];
+      for (let k = 0; k < p.K; k += 1) left[s][k] = available[s][k];
     }
     let booked = 0;
     for (let j = 0; j < n; j += 1) {

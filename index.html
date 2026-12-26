@@ -45,6 +45,7 @@
           <button type="button" data-act="save-file">Save to a file</button>
           <button type="button" data-act="open-file">Open a file</button>
           <button type="button" data-act="load-example">Show the example</button>
+          <button type="button" data-act="trade-off">Try a trade-off</button>
           <button type="button" data-act="erase">Erase from this browser</button>
         </div>
       </details>
@@ -57,6 +58,8 @@
       <div class="hero-words">
         <h2 id="headline"><span class="sr" id="score-spoken"></span><span id="headline-line"></span></h2>
         <p class="hero-notes" id="headline-notes"></p>
+        <button class="queue-link keep-link" type="button" id="keep-check" data-act="keep" aria-haspopup="dialog" hidden>Protect first-come tickets</button>
+        <button class="queue-link issue-link" type="button" id="issue-check" data-act="issue" aria-haspopup="dialog" hidden>Issue this plan</button>
         <button class="queue-link" type="button" id="queue-check" data-act="queue" aria-haspopup="dialog" hidden>Does arrival order matter?</button>
       </div>
       <fieldset class="keys">
@@ -86,7 +89,7 @@
         <li>Then fewest steps down everyone’s list of times.</li>
         <li>Then go down the line. The first ticket whose time differs gets the better one.</li>
       </ol>
-      <p>It covers every combination, for up to 12 events and 6 times. It does not judge which event matters more. To hold an event in place, open its ticket and leave only that time.</p>
+      <p>It covers every combination, for up to 12 events and 6 times. It does not judge which event matters more. Issue a plan to reserve kits and pickup times. Both rules put issued tickets first. Select an issued ticket to release it. Use the times in order, without overlap.</p>
       <p>The board stays in this browser. Nothing is sent anywhere. On a shared computer, finish with Board, then Erase from this browser.</p>
     </details>
   </main>
@@ -95,6 +98,25 @@
   <div class="toast" id="toast" hidden><p id="toast-text"></p><button type="button" id="toast-undo" data-act="undo">Undo</button></div>
 
   <dialog class="sheet" id="sheet" aria-labelledby="sheet-title"><form id="sheet-form" novalidate></form></dialog>
+
+  <dialog class="sheet small-sheet" id="keep" aria-labelledby="keep-title">
+    <div class="sheet-head"><h2 id="keep-title" tabindex="-1">Protect first-come tickets</h2><button type="button" class="plain-button" data-act="keep-close" aria-label="Close protected plan">×</button></div>
+    <div id="keep-result"></div>
+    <div class="sheet-foot">
+      <button type="button" class="main-button" data-act="issue-protected">Issue protected plan</button>
+      <button type="button" class="plain-button" data-act="keep-sheet">Print draft</button>
+      <button type="button" class="plain-button" data-act="keep-close">Back to the desk</button>
+    </div>
+  </dialog>
+
+  <dialog class="sheet small-sheet" id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title" tabindex="-1">Issue this plan?</h2>
+    <div id="confirm-body"></div>
+    <div class="sheet-foot">
+      <button type="button" class="main-button" id="confirm-yes" data-act="confirm-yes">Issue tickets</button>
+      <button type="button" class="plain-button" data-act="confirm-no">Cancel</button>
+    </div>
+  </dialog>
 
   <dialog class="sheet small-sheet" id="queue" aria-labelledby="queue-title">
     <div class="sheet-head"><h2 id="queue-title" tabindex="-1">Test the line</h2><button type="button" class="plain-button" data-act="queue-close" aria-label="Close arrival test">×</button></div>

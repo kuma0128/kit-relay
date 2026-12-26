@@ -56,11 +56,18 @@ export function bruteForceLate(board, plan, { item, to }) {
   ));
 }
 
+export function bruteForceKeeping(board, first) {
+  return search(board, (slotOf) => (
+    slotOf.every((s, i) => s >= 0 || first.slotOf[i] < 0) && keepsWithinShelves(board, slotOf)
+  ));
+}
+
 function search(board, isAllowed) {
   const slotOf = new Array(board.requests.length).fill(-1);
   let best = null;
   const visit = (i) => {
     if (i === slotOf.length) {
+      if (board.requests.some((r, j) => r.issued && board.slots[slotOf[j]]?.id !== r.issued)) return;
       if (!isAllowed(slotOf)) return;
       const verdict = verdictOf(board, slotOf);
       if (!best || isBetter(verdict, best.verdict)) best = { verdict, slotOf: [...slotOf] };
